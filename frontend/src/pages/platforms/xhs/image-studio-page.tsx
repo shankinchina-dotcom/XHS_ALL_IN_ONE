@@ -31,6 +31,7 @@ import {
 import { useEffect, useState } from "react";
 
 import { PageHeader } from "../../../components/layout/app-shell";
+import { isPublicApiPath } from "../../../lib/base-path";
 import {
   deleteGeneratedImageAsset,
   deleteUserImage,
@@ -51,7 +52,7 @@ function isRenderableImage(value: string): boolean {
     value.startsWith("http://") ||
     value.startsWith("https://") ||
     value.startsWith("data:image/") ||
-    value.startsWith("/api/")
+    isPublicApiPath(value)
   );
 }
 

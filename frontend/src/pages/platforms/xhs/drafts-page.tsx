@@ -47,6 +47,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { PageHeader } from "../../../components/layout/app-shell";
+import { isPublicApiPath } from "../../../lib/base-path";
 import {
   addDraftAsset,
   deleteDraft,
@@ -1033,7 +1034,7 @@ export function XhsDraftsPage() {
                         <Input placeholder="粘贴图片 URL" value={refPickerUrlInput} onChange={(e) => setRefPickerUrlInput(e.target.value)} />
                         <Button type="primary" onClick={() => {
                           const v = refPickerUrlInput.trim();
-                          if (v && (v.startsWith("http://") || v.startsWith("https://") || v.startsWith("/api/"))) {
+                          if (v && (v.startsWith("http://") || v.startsWith("https://") || isPublicApiPath(v))) {
                             setOptimizeRefImages((prev) => [...prev, v]);
                             setRefPickerUrlInput("");
                             setRefPickerOpen(false);

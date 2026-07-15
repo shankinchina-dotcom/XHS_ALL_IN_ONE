@@ -12,6 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from backend.app.core.database import get_db
 from backend.app.core.deps import get_current_user
+from backend.app.core.urls import public_api_path
 from backend.app.models import AiDraft, DraftAsset, Note, NoteAsset, PlatformAccount, PublishAsset, PublishJob, User
 from backend.app.schemas.common import paginated
 
@@ -220,7 +221,7 @@ def send_draft_to_publish(
     ).all()
     for da in draft_assets:
         if da.local_path:
-            file_path = f"/api/files/media/{da.local_path}"
+            file_path = public_api_path(f"files/media/{da.local_path}")
         else:
             file_path = da.url
         pa = PublishAsset(
@@ -282,7 +283,7 @@ def delete_draft(
 # ---------------------------------------------------------------------------
 
 def _serialize_draft_asset(asset: DraftAsset) -> dict:
-    display_url = f"/api/files/media/{asset.local_path}" if asset.local_path else asset.url
+    display_url = public_api_path(f"files/media/{asset.local_path}") if asset.local_path else asset.url
     return {
         "id": asset.id,
         "draft_id": asset.draft_id,

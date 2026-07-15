@@ -1,6 +1,7 @@
 import axios from "axios";
 import { message } from "antd";
 
+import { isPublicApiPath, publicApiPath } from "./base-path";
 import { fallbackPlatforms } from "./platforms";
 import type {
   AuthPayload,
@@ -78,7 +79,7 @@ import type {
 } from "../types";
 
 const http = axios.create({
-  baseURL: "/api",
+  baseURL: publicApiPath(""),
   timeout: 120000,
 });
 
@@ -170,7 +171,7 @@ export async function refreshAccessToken(): Promise<string> {
 
   const response = await http.post<{ access_token: string; token_type: "bearer" }>("/auth/refresh", {
     refresh_token: refreshToken
-  });
+  }, { _authRetry: true } as never);
   setAccessToken(response.data.access_token);
   return response.data.access_token;
 }
@@ -346,7 +347,7 @@ export async function exportSavedNotes(payload: NotesExportPayload): Promise<Not
 }
 
 export async function downloadExportFile(downloadUrl: string, fileName: string): Promise<void> {
-  const endpoint = downloadUrl.startsWith("/api") ? downloadUrl.slice(4) : downloadUrl;
+  const endpoint = isPublicApiPath(downloadUrl) ? downloadUrl.slice(publicApiPath("").length) : downloadUrl;
   const response = await http.get<Blob>(endpoint, { responseType: "blob" });
   const objectUrl = window.URL.createObjectURL(response.data);
   const link = document.createElement("a");
@@ -381,7 +382,7 @@ export async function uploadAssetFile(file: File): Promise<UploadedFile> {
 }
 
 export async function createMediaObjectUrl(downloadUrl: string): Promise<string> {
-  const endpoint = downloadUrl.startsWith("/api") ? downloadUrl.slice(4) : downloadUrl;
+  const endpoint = isPublicApiPath(downloadUrl) ? downloadUrl.slice(publicApiPath("").length) : downloadUrl;
   const response = await http.get<Blob>(endpoint, { responseType: "blob" });
   return window.URL.createObjectURL(response.data);
 }
@@ -398,7 +399,7 @@ export async function crawlXhsDataStream(
   onError?: (message: string) => void,
 ): Promise<{ total: number; success_count: number; failed_count: number }> {
   const token = getAccessToken();
-  const response = await fetch("/api/xhs/crawl/data", {
+  const response = await fetch(publicApiPath("xhs/crawl/data"), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(payload),

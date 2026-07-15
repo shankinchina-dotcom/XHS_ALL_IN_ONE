@@ -16,6 +16,7 @@ from backend.app.core.config import get_settings
 from backend.app.core.database import get_db
 from backend.app.core.deps import get_current_user
 from backend.app.core.time import shanghai_now
+from backend.app.core.urls import public_api_path
 from backend.app.models import AiDraft, KeywordGroup, MonitoringTarget, Note, NoteComment, PlatformAccount, PublishJob, Tag, User, note_tags
 
 router = APIRouter(prefix="/xhs/analytics", tags=["xhs-analytics"])
@@ -476,7 +477,7 @@ def create_report(
         "note_count": len(notes),
         "file_name": file_name,
         "file_path": str(file_path),
-        "download_url": f"/api/files/exports/{file_name}",
+        "download_url": public_api_path(f"files/exports/{file_name}"),
         "summary": report_payload["summary"],
     }
 

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from backend.app.core.config import get_settings
 from backend.app.core.deps import get_current_user
+from backend.app.core.urls import public_api_path
 from backend.app.models import User
 from backend.app.services.image_util import compose_cover_image, resize_image_file
 
@@ -76,7 +77,7 @@ def _serialize_media_file(*, file_name: str, width: int, height: int) -> dict:
     return {
         "file_name": file_name,
         "file_path": str(_media_dir() / file_name),
-        "download_url": f"/api/files/media/{file_name}",
+        "download_url": public_api_path(f"files/media/{file_name}"),
         "width": width,
         "height": height,
         "media_type": _media_type(file_name),
@@ -92,7 +93,7 @@ def list_user_images(current_user: User = Depends(get_current_user)):
     if media_dir.is_dir():
         for f in sorted(media_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
             if f.name.startswith(prefix) and f.suffix.lower() in image_exts:
-                files.append({"file_name": f.name, "url": f"/api/files/media/{f.name}", "size": f.stat().st_size})
+                files.append({"file_name": f.name, "url": public_api_path(f"files/media/{f.name}"), "size": f.stat().st_size})
     return {"items": files}
 
 
@@ -199,7 +200,7 @@ async def upload_file(file: UploadFile, current_user: User = Depends(get_current
     return {
         "file_name": file_name,
         "file_path": str(output_path.resolve()),
-        "download_url": f"/api/files/media/{file_name}",
+        "download_url": public_api_path(f"files/media/{file_name}"),
         "asset_type": asset_type,
         "size": len(content),
     }

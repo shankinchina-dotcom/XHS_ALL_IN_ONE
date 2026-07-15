@@ -337,11 +337,13 @@ class OpenAICompatibleImageClient:
     def _resolve_image_ref(url: str) -> str:
         if url.startswith("http://") or url.startswith("https://"):
             return url
-        if url.startswith("/api/files/media/"):
+        from backend.app.core.urls import strip_public_api_path
+
+        if strip_public_api_path(url).startswith("files/media/"):
             import base64
             from pathlib import Path
             from backend.app.core.config import get_settings
-            file_name = url.split("/")[-1]
+            file_name = strip_public_api_path(url).split("/")[-1]
             local = Path(get_settings().storage_dir) / "media" / file_name
             if local.is_file():
                 raw = local.read_bytes()

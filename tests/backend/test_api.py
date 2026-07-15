@@ -1,6 +1,7 @@
 import os
 from datetime import datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import sessionmaker
@@ -9,6 +10,95 @@ from backend.app.main import app
 
 
 client = TestClient(app)
+
+
+def test_frontend_uses_configurable_public_base_path():
+    base_source = open("frontend/src/lib/base-path.ts", encoding="utf-8").read()
+    api_source = open("frontend/src/lib/api.ts", encoding="utf-8").read()
+    router_source = open("frontend/src/app/router.tsx", encoding="utf-8").read()
+
+    assert "import.meta.env.BASE_URL" in base_source
+    assert "publicApiPath" in api_source
+    assert "routerBasePath" in router_source
+    assert 'baseURL: "/api"' not in api_source
+
+
+def test_frontend_declares_vite_import_meta_types():
+    tsconfig_source = open("frontend/tsconfig.json", encoding="utf-8").read()
+
+    assert '"vite/client"' in tsconfig_source
+
+
+def test_public_api_path_supports_root_and_xhs_prefix(monkeypatch):
+    from backend.app.core.config import get_settings
+    from backend.app.core.urls import public_api_path, strip_public_api_path
+
+    monkeypatch.setenv("PUBLIC_BASE_PATH", "/xhs")
+    get_settings.cache_clear()
+    assert public_api_path("files/media/a.jpg") == "/xhs/api/files/media/a.jpg"
+    assert strip_public_api_path("/xhs/api/files/media/a.jpg") == "files/media/a.jpg"
+
+    monkeypatch.setenv("PUBLIC_BASE_PATH", "")
+    get_settings.cache_clear()
+    assert public_api_path("files/media/a.jpg") == "/api/files/media/a.jpg"
+
+
+def test_frontend_refresh_request_skips_auth_retry_interceptor():
+    api_source = open("frontend/src/lib/api.ts", encoding="utf-8").read()
+
+    assert "{ _authRetry: true }" in api_source
+
+
+def test_registration_is_disabled_when_disabled_by_environment(tmp_path, monkeypatch):
+    from backend.app.core.config import get_settings
+
+    monkeypatch.setenv("REGISTRATION_ENABLED", "false")
+    get_settings.cache_clear()
+    db_dependency = _override_database(tmp_path)
+    try:
+        response = client.post(
+            "/api/auth/register",
+            json={"username": "disabled-operator", "password": "secret123"},
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Registration is disabled"
+    finally:
+        app.dependency_overrides.pop(db_dependency, None)
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("secret_key", [None, "", "too-short"])
+def test_production_rejects_missing_default_or_short_secret_key(monkeypatch, secret_key):
+    from backend.app.core.config import get_settings
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    if secret_key is None:
+        monkeypatch.delenv("SECRET_KEY", raising=False)
+    else:
+        monkeypatch.setenv("SECRET_KEY", secret_key)
+    get_settings.cache_clear()
+
+    with pytest.raises(RuntimeError, match="Insecure or missing SECRET_KEY"):
+        get_settings()
+
+    get_settings.cache_clear()
+
+
+def test_environment_values_override_yaml_configuration(monkeypatch, tmp_path):
+    from backend.app.core.config import get_settings
+
+    config_file = tmp_path / "override.yaml"
+    config_file.write_text(
+        "security:\n  secret_key: yaml-secret-key-that-is-long-enough\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CONFIG_FILE", str(config_file))
+    monkeypatch.setenv("SECRET_KEY", "env-secret-key-that-is-long-enough")
+    get_settings.cache_clear()
+
+    assert get_settings().secret_key == "env-secret-key-that-is-long-enough"
+
+    get_settings.cache_clear()
 
 
 def test_health_endpoint_returns_ok():
@@ -356,7 +446,17 @@ def _override_database(tmp_path):
     return get_db
 
 
-def test_auth_register_login_me_and_refresh_use_real_tokens(tmp_path):
+@pytest.fixture
+def registration_enabled(monkeypatch):
+    from backend.app.core.config import get_settings
+
+    monkeypatch.setenv("REGISTRATION_ENABLED", "true")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_auth_register_login_me_and_refresh_use_real_tokens(tmp_path, registration_enabled):
     get_db = _override_database(tmp_path)
     try:
         register_response = client.post(
@@ -398,7 +498,7 @@ def test_auth_register_login_me_and_refresh_use_real_tokens(tmp_path):
         app.dependency_overrides.pop(get_db, None)
 
 
-def test_auth_rejects_duplicate_user_and_bad_credentials(tmp_path):
+def test_auth_rejects_duplicate_user_and_bad_credentials(tmp_path, registration_enabled):
     get_db = _override_database(tmp_path)
     try:
         response = client.post(
@@ -506,12 +606,24 @@ class FakePhoneLoginAdapter:
 
 
 def _register_and_get_access_token(username: str = "operator") -> str:
-    response = client.post(
-        "/api/auth/register",
-        json={"username": username, "password": "secret123"},
-    )
-    assert response.status_code == 200
-    return response.json()["access_token"]
+    from backend.app.core.config import get_settings
+
+    previous = os.environ.get("REGISTRATION_ENABLED")
+    os.environ["REGISTRATION_ENABLED"] = "true"
+    get_settings.cache_clear()
+    try:
+        response = client.post(
+            "/api/auth/register",
+            json={"username": username, "password": "secret123"},
+        )
+        assert response.status_code == 200
+        return response.json()["access_token"]
+    finally:
+        if previous is None:
+            os.environ.pop("REGISTRATION_ENABLED", None)
+        else:
+            os.environ["REGISTRATION_ENABLED"] = previous
+        get_settings.cache_clear()
 
 
 def test_xhs_pc_qrcode_login_session_persists_and_confirms_account(tmp_path):

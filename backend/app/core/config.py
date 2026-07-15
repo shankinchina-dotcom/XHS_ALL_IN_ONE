@@ -41,6 +41,8 @@ def _load_yaml_config() -> Dict[str, Any]:
         "database.mysql_database": "database_mysql_database",
         "security.secret_key": "secret_key",
         "security.fernet_key": "fernet_key",
+        "security.registration_enabled": "registration_enabled",
+        "server.public_base_path": "public_base_path",
         "scheduler.enabled": "scheduler_enabled",
         "scheduler.interval_seconds": "scheduler_interval_seconds",
         "frontend.serve_static": "frontend_serve_static",
@@ -96,10 +98,12 @@ class Settings(BaseSettings):
     # Security
     secret_key: str = "dev-only-change-me"
     fernet_key: str = ""
+    registration_enabled: bool = False
 
     # Server
     server_host: str = "0.0.0.0"
     server_port: int = 8000
+    public_base_path: str = ""
 
     # CORS
     backend_cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
@@ -154,4 +158,14 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     yaml_values = _load_yaml_config()
-    return Settings(**yaml_values)
+    filtered = {key: value for key, value in yaml_values.items() if key.upper() not in os.environ}
+    settings = Settings(**filtered)
+    if str(settings.environment).lower() == "production":
+        secret = settings.secret_key or ""
+        forbidden = {"", "dev-only-change-me", "dev-change-me"}
+        if secret in forbidden or len(secret) < 32:
+            raise RuntimeError(
+                "Insecure or missing SECRET_KEY for production: "
+                "must be set, not a known development default, and at least 32 characters"
+            )
+    return settings

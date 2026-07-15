@@ -54,16 +54,20 @@ class XhsCreatorApiAdapter:
             resp = requests.get(file_path, timeout=30, headers={"Referer": ""})
             resp.raise_for_status()
             raw_bytes = resp.content
-        elif file_path.startswith("/api/files/media/"):
-            from backend.app.core.config import get_settings
-            file_name = file_path.split("/")[-1]
-            local = pathlib.Path(get_settings().storage_dir) / "media" / file_name
-            if local.is_file():
-                raw_bytes = local.read_bytes()
         else:
-            p = pathlib.Path(file_path)
-            if p.is_file():
-                raw_bytes = p.read_bytes()
+            from backend.app.core.config import get_settings
+            from backend.app.core.urls import strip_public_api_path
+
+            relative_path = strip_public_api_path(file_path)
+            if relative_path.startswith("files/media/"):
+                file_name = relative_path.split("/")[-1]
+                local = pathlib.Path(get_settings().storage_dir) / "media" / file_name
+                if local.is_file():
+                    raw_bytes = local.read_bytes()
+            else:
+                p = pathlib.Path(file_path)
+                if p.is_file():
+                    raw_bytes = p.read_bytes()
 
         if raw_bytes is None:
             raise FileNotFoundError(f"素材文件不存在: {file_path}")

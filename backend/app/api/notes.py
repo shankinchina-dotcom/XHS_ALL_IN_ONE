@@ -20,6 +20,7 @@ from backend.app.api.platforms.xhs.pc import (
 from backend.app.core.config import get_settings
 from backend.app.core.database import get_db
 from backend.app.core.deps import get_current_user
+from backend.app.core.urls import public_api_path
 from backend.app.core.time import shanghai_now
 from backend.app.core.security import decrypt_text
 from backend.app.models import AccountCookieVersion, AiDraft, Note, NoteAsset, NoteComment, PlatformAccount, Tag, User, note_tags
@@ -87,7 +88,7 @@ def _get_note_assets(db: Session, note: Note) -> list[NoteAsset]:
 
 def _asset_display_url(asset: NoteAsset) -> str:
     if asset.local_path:
-        return f"/api/files/media/{asset.local_path}"
+        return public_api_path(f"files/media/{asset.local_path}")
     return asset.url
 
 
@@ -148,7 +149,7 @@ def _serialize_asset(asset: NoteAsset) -> dict:
         "asset_type": asset.asset_type,
         "url": _asset_display_url(asset),
         "local_path": asset.local_path,
-        "download_url": f"/api/files/media/{asset.local_path}" if asset.local_path else "",
+        "download_url": public_api_path(f"files/media/{asset.local_path}") if asset.local_path else "",
         "sort_order": asset.sort_order,
     }
 
@@ -580,5 +581,5 @@ def export_notes(
         "exported_count": len(notes),
         "file_name": file_name,
         "file_path": str(file_path.resolve()),
-        "download_url": f"/api/files/exports/{file_name}",
+        "download_url": public_api_path(f"files/exports/{file_name}"),
     }

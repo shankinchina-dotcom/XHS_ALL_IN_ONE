@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.config import get_settings
 from backend.app.core.deps import get_current_user
 from backend.app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from backend.app.models import User
@@ -51,6 +52,8 @@ def _token_response(user: User) -> dict:
 
 @router.post("/register")
 def register(credentials: AuthCredentials, db: Session = Depends(get_db)):
+    if not get_settings().registration_enabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Registration is disabled")
     username = credentials.username.strip()
     existing_user = db.scalar(select(User).where(User.username == username))
     if existing_user is not None:
